@@ -14,9 +14,9 @@ Options:
   --no-tree-shaking   disable tree shaking (esbuildOptions.treeShaking = false)
   --format <fmt>      esbuild format (default: esm; e.g. iife)
   --target <target>   esbuild target (e.g. es2022)
-  --importmap <url|file>  import map（URL またはローカル JSON ファイル）
-  --sid              対話端末で connect.sid をマスク入力し Cookie ヘッダに使う
-  --pat              対話端末で PAT をマスク入力し Authorization: Bearer に使う
+  --importmap <url|file>  import map (URL or local JSON file)
+  --sid              prompt for connect.sid on a terminal (masked) and use it as the Cookie header
+  --pat              prompt for a PAT on a terminal (masked) and send it as Authorization: Bearer
   --out <file>        write result to file instead of stdout
   --esbuild-json <f>  JSON file with additional esbuild options
   -h, --help          show this help
@@ -33,7 +33,7 @@ function toEntryPointUrl(arg: string): string {
   return pageTextUrl(segs[0], segs.slice(1).join("/"));
 }
 
-/** 端末ではエコーを * に置き換えて秘密情報を読む。パイプ入力時はそのまま1行読む */
+/** Read a secret with echo replaced by `*` on a terminal. On piped stdin, read one line as-is */
 async function promptSecret(label: string): Promise<string> {
   const encoder = new TextEncoder();
   if (!Deno.stdin.isTerminal()) {
@@ -73,7 +73,7 @@ async function promptSecret(label: string): Promise<string> {
           }
           continue;
         }
-        if (b < 0x20) continue; // その他の制御文字は無視
+        if (b < 0x20) continue; // ignore other control characters
         value += String.fromCharCode(b);
         await Deno.stderr.write(encoder.encode("*"));
       }

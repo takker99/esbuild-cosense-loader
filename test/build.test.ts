@@ -61,7 +61,7 @@ code:dyn.ts
  export const d = 1;
 `;
 
-/** ページテキストだけに応答するモック fetch（code URL は loader が page text を取りに行く） */
+/** Mock fetch that responds only to page texts (code URLs cause the loader to fetch page text) */
 function mockFetch(
   pages: Record<string, string>,
   log: string[] = [],
@@ -107,12 +107,12 @@ Deno.test("page text entrypoint replaces buildable code blocks", async () => {
   const text = res.pages[0].text;
   const { groups } = blocksOf(text);
 
-  // a.ts: ./b.ts が inlined され、import が消える
+  // a.ts: ./b.ts is inlined and the import disappears
   const a = groups.get("a.ts")![0].body.join("\n");
   assert(!a.includes("import"), `a.ts still has import:\n${a}`);
   assert(a.includes("42"), `a.ts does not contain 42:\n${a}`);
 
-  // b.ts: ビルド済み JS
+  // b.ts: built JS
   const b = groups.get("b.ts")![0].body.join("\n");
   assert(
     b.includes("42") && !b.includes("export const"),
@@ -123,11 +123,11 @@ Deno.test("page text entrypoint replaces buildable code blocks", async () => {
   const css = groups.get("style.css")![0].body.join("\n");
   assert(css.includes("color: red"), `style.css not built:\n${css}`);
 
-  // 非対応言語・無名ブロックはそのまま
+  // Unsupported languages and untitled blocks are left untouched
   assertEquals(groups.get("ignore.py")![0].body.join("\n"), `print("py")`);
   assertEquals(groups.get("")![0].body.join("\n"), `const x = 1;`);
 
-  // split.ts: 2つのブロックが1ファイルに結合 → 1つ目に出力、2つ目は空
+  // split.ts: two blocks are merged into one file -> written to the first; the second becomes empty
   const [s1, s2] = groups.get("split.ts")!;
   const joined = s1.body.join("\n");
   assert(
@@ -366,7 +366,7 @@ Deno.test("code block URL entry with code splitting emits chunk as new code bloc
   const { parsed, groups } = blocksOf(res.pages[0].text);
   const main = groups.get("main.ts")![0].body.join("\n");
   assert(main.includes("import("), `main.ts dynamic import:\n${main}`);
-  // main.ts と dyn.ts 以外の新規ブロック（chunk）がある
+  // New blocks (other than main.ts and dyn.ts) include the chunk
   const extra = parsed.blocks.map((b) => b.title).filter((t) =>
     !["main.ts", "dyn.ts"].includes(t)
   );
@@ -376,7 +376,7 @@ Deno.test("code block URL entry with code splitting emits chunk as new code bloc
   );
   assert(extra.some((t) => t.endsWith(".js")), `chunk titles: ${extra}`);
   const chunk = extra.find((t) => t.endsWith(".js"))!;
-  // chunk を指す動的 import はコードブロック URL 基準の相対パスに書き換わる
+  // The dynamic import pointing to the chunk is rewritten to a relative path based on the code block URL
   assert(
     main.includes(`import("./${chunk}")`),
     `chunk import was not rewritten; main=\n${main}\nchunk=${chunk}`,

@@ -1,14 +1,14 @@
 /**
- * Cosense (scrapbox) 記法のページテキストを、コードブロック単位で扱う。
+ * Handle Cosense (Scrapbox) notation page text block by block.
  *
  * code:title
  *  body line
  *   indented body line
  *
- * - ヘッダ行は `^<indent>code:<title>$`
- * - 本文はヘッダより深いインデントを持つ連続行で、完全な空行 (`""`) で終わる
- * - 本文1行の先頭からは「ヘッダのインデント深さ+1文字」を剥がす
- *   （コード自身の字下げは残る。タブ・全角スペースも1文字として数える）
+ * - Header lines match `^<indent>code:<title>$`
+ * - The body is a run of lines indented deeper than the header and ends at a completely empty line (`""`)
+ * - Strip `header indent depth + 1` characters from the start of each body line
+ *   (the code's own indentation remains; tabs and full-width spaces count as one character each)
  */
 
 export interface CodeBlock {
@@ -31,15 +31,15 @@ export interface NewBlock {
 }
 
 export interface BuildResultChanges {
-  /** タイトル -> ビルド結果コード（同じタイトルの最初のブロックに書き、以降の分割ブロックは空にする） */
+  /** Title -> built code (written to the first block with the same title; later split blocks are emptied) */
   blockOutputs?: Map<string, string>;
-  /** ページ末尾に `code:<title>` として足すブロック */
+  /** Blocks appended at the end of the page as `code:<title>` */
   newBlocks?: NewBlock[];
 }
 
 const CODE_HEADER = /^([ \t\u3000]*)code:(.*)$/;
 
-/** 行頭の空白（半角space・タブ・全角space）の文字数 = インデントの深さ */
+/** Number of leading whitespace characters (space, tab, full-width space) = indentation depth */
 export function indentDepth(line: string): number {
   let n = 0;
   for (const ch of line) {
@@ -83,7 +83,7 @@ export function parsePageText(text: string): ParsedPage {
   return { lines, blocks };
 }
 
-/** 同じタイトルの分割ブロックを順に結合したソース */
+/** Source formed by joining split blocks with the same title in order */
 export function mergedBody(
   blocks: readonly CodeBlock[],
   title: string,
@@ -100,9 +100,9 @@ export function splitLines(s: string): string[] {
 }
 
 /**
- * ブロック本文の置換 + 新規コードブロックの追記。
+ * Replace block bodies and append new code blocks.
  *
- * 置換対象でないブロック（ビルド対象外・entry でない）は元の本文をそのまま残す。
+ * Blocks that are not replaced (not build targets / not entries) keep their original bodies.
  */
 export function applyBuildResult(
   parsed: ParsedPage,
@@ -136,7 +136,7 @@ export function applyBuildResult(
           out.push(block.indent + " " + l);
         }
       } else if (!blockOutputs.has(block.title)) {
-        // ビルド対象でないブロックはそのまま残す
+        // Keep blocks that are not build targets untouched
         for (let k = block.bodyStart; k < block.bodyEnd; k++) out.push(src[k]);
       }
       i = block.bodyEnd;

@@ -4,50 +4,51 @@
 [![npm](https://img.shields.io/npm/v/@takker/esbuild-cosense-loader)](https://www.npmjs.com/package/@takker/esbuild-cosense-loader)
 [![test](https://github.com/takker99/esbuild-cosense-loader/workflows/ci/badge.svg)](https://github.com/takker99/esbuild-cosense-loader/actions?query=workflow%3Aci)
 
-Cosense（Scrapbox）のページテキストを esbuild
-の入力にして、コードブロックをビルド結果に置き換える esbuild plugin / builder。
+An esbuild plugin / builder that takes Cosense (Scrapbox) page text as input and
+replaces its code blocks with built output.
 
-- 1 ページの複数コードブロックをそれぞれ別の仮想ファイルとみなす
-- entrypoint はページテキスト URL
-  (`https://scrapbox.io/api/pages/<project>/<page>/text`) かコードブロック URL
+- Treat each code block in a page as a separate virtual file
+- Entry points are page text URLs
+  (`https://scrapbox.io/api/pages/<project>/<page>/text`) or code block URLs
   (`https://scrapbox.io/api/code/<project>/<page>/<block>`)
-- 相対 import (`./b.ts`, `../<page>/b.ts`, `/api/code/...`)
-  は同じ形式のコードブロック URL に解決する
-- `jsr:` / `npm:` は esm.sh に橋渡しし、その他の `https://`
-  もリモートモジュールとして読み込む
-- `importMap`（Deno の import map: `{ imports: {...} }`）を渡すと specifier
-  を書き換えられる（文字列/URL を渡すと取得する。CLI は
-  `--importmap <url|file>`）
-- ビルド結果はページテキストに書き戻す（core はテキストを返すだけ。Cosense
-  への書き込みや json data 化は利用側）
+- Relative imports (`./b.ts`, `../<page>/b.ts`, `/api/code/...`) resolve to code
+  block URLs in the same format
+- `jsr:` / `npm:` specifiers are bridged to esm.sh, and other `https://` URLs
+  are also loaded as remote modules
+- Pass `importMap` (a Deno import map: `{ imports: {...} }`) to rewrite
+  specifiers (a string/URL fetches the map; CLI: `--importmap <url|file>`)
+- Built results are written back into the page text (the core library only
+  returns text; writing to Cosense or converting to json data is left to the
+  caller)
 
-## 仕様
+## Specification
 
-- ビルド対象は拡張子つきの TS/TSX/JS/JSX/CSS ブロック（`.ts`, `.mts`, `.cts`,
-  `.tsx`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.css`）すべて。entrypoint
-  を明示する規約はない
-- 無名ブロック・拡張子のないブロック・その他の言語はビルドから除外し、**テキストにはそのまま残す**
-- 同じタイトルのコードブロック（分割ブロック）は 1
-  ファイルに結合してビルドし、出力は最初のブロックに書き、2 番目以降は空欄にする
-- entry の出力名（ステム）はブロックタイトルから拡張子を除いたもの。TS 系は
-  `.js`、CSS は `.css` になる
-- entry 以外の出力（code splitting の chunk、JS が import した CSS、source map
-  など）は、ページ末尾に新しい `code:<名前>` ブロックとして足す
-- `sourcemap` 有効時は linked のみ対応。`.js.map`
-  などを新規コードブロックとして書き出し、出力側の `sourceMappingURL`
-  をそのブロックの `/api/code/...` URL に差し替える。map の `sources`
-  は元ブロックの URL
-- リモート fetch は 5xx / 429 とネットワークエラーを `@std/async/retry`
-  で最大5回リトライする（4xx はリトライせずそのまま失敗）
-- 出力間の参照（code splitting の chunk など）は、コードブロック URL
-  を基準にした相対パス（`./chunk.js`）に書き換える
-- 返すのは変換後のページテキストの配列（`pages[].text`）と `warnings` /
-  `metafile`
+- Every code block with a supported extension (`.ts`, `.mts`, `.cts`, `.tsx`,
+  `.js`, `.mjs`, `.cjs`, `.jsx`, `.css`) is a build target. There is no rule to
+  mark entry points
+- Untitled blocks, blocks without an extension, and other languages are excluded
+  from the build and **left untouched in the text**
+- Code blocks with the same title (split blocks) are merged into one file. The
+  built output is written to the first block; the remaining blocks are emptied
+- Entry output names (stems) use the block title without its extension.
+  TS-family entries output `.js`, and CSS outputs `.css`
+- Outputs other than entries (code-splitting chunks, CSS imported by JS, source
+  maps, etc.) are appended to the end of the page as new `code:<name>` blocks
+- `sourcemap` uses linked maps only. Maps such as `.js.map` are emitted as new
+  code blocks, and `sourceMappingURL` in outputs is rewritten to the
+  `/api/code/...` URL of that block. Map `sources` point to the original block
+  URLs
+- Remote fetches retry 5xx / 429 / network errors up to 5 times via
+  `@std/async/retry` (4xx fails immediately without retry)
+- References between outputs (such as code-splitting chunks) are rewritten to
+  relative paths based on the referencing code block URL (e.g. `./chunk.js`)
+- The return value is the transformed page texts (`pages[].text`) and `warnings`
+  / `metafile`
 
 ## Usage (Deno)
 
 ```ts ignore
-import { buildCosense, cosenseLoader } from "@takker/esbuild-cosense-loader";
+import { buildCosense } from "@takker/esbuild-cosense-loader";
 
 const { pages } = await buildCosense({
   entryPoints: ["https://scrapbox.io/api/pages/takker/some-page/text"],
@@ -57,12 +58,12 @@ const { pages } = await buildCosense({
     splitting: true,
     format: "esm",
   },
-  // fetch, headers（認証が必要なプロジェクト向け）
+  // fetch, headers (for private projects)
 });
 console.log(pages[0].text);
 ```
 
-esbuild の plugin だけを使いたい場合:
+To use only the esbuild plugin:
 
 ```ts ignore
 import { build } from "npm:esbuild";
@@ -76,15 +77,15 @@ await build({
 });
 ```
 
-## CLI（動作確認用・リポジトリ内スクリプト）
+## CLI (local check script in this repository)
 
 ```
 deno run -A cli.ts https://scrapbox.io/takker/<page> [--minify] [--sourcemap] [--splitting] [--format esm] [--out result.txt]
 ```
 
-非公開プロジェクトは `--sid`（`connect.sid` を端末でマスク入力）か `--pat`
-を付ける。プロンプトは stderr に出るので、`... | tee out.txt`
-で結果だけファイルに保存できる。
+For private projects, add `--sid` (prompts for `connect.sid` with masked input)
+or `--pat`. The prompt is written to stderr, so `... | tee out.txt` saves only
+the result.
 
 ## Development
 

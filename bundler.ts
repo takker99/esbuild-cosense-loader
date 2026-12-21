@@ -32,7 +32,7 @@ const stripNamespace = (p: string | undefined): string | undefined =>
     ? p.slice("cosense:".length)
     : p;
 
-/** from の URL から to の URL を指す相対パス（同じ origin 前提） */
+/** Relative path from the `from` URL to the `to` URL (same origin assumed) */
 function relativeUrlPath(from: string, to: string): string {
   const f = new URL(from);
   const t = new URL(to);
@@ -48,12 +48,12 @@ function relativeUrlPath(from: string, to: string): string {
 }
 
 export interface BuildCosenseOptions {
-  /** ページテキスト URL (`/api/pages/<project>/<page>/text`) または code ブロック URL (`/api/code/<project>/<page>/<block>`) */
+  /** Page text URL (`/api/pages/<project>/<page>/text`) or code block URL (`/api/code/<project>/<page>/<block>`) */
   entryPoints: string[];
   esbuildOptions?: BuildOptions;
   fetch?: FetchLike;
   headers?: Record<string, string>;
-  /** Deno の import map（`{imports: {...}}`）。URL を渡すと取得して使う */
+  /** Deno import map (`{imports: {...}}`). Pass a URL and it will be fetched */
   importMap?: ImportMap | string | URL;
 }
 
@@ -98,7 +98,7 @@ interface PagePlan {
 }
 
 /**
- * Cosense のページテキストを入口として esbuild を回し、ビルド結果を書き戻したページテキストを返す。
+ * Build a Cosense page text with esbuild and return the page text with built results written back.
  */
 export async function buildCosense(
   options: BuildCosenseOptions,
@@ -124,7 +124,7 @@ export async function buildCosense(
     importMap = options.importMap;
   }
 
-  /** 出力対象ページ（entryPoints で指定されたページ）。key = project\0page */
+  /** Output target pages (pages specified by entryPoints). key = project\0page */
   const pages = new Map<string, PageEntry>();
   const addPage = async (project: string, page: string): Promise<PageEntry> => {
     const key = `${project}\u0000${page}`;
@@ -179,7 +179,7 @@ export async function buildCosense(
     };
   }
 
-  // entry の出力名。out には entry ごとの添字ディレクトリを付けるので、stem が同じでも衝突しない
+  // Entry output names. Each out path includes an entry index directory, so identical stems do not collide
   const entryObjs = entries.map((e, i) => {
     const title = e.block;
     const ext = title.slice(title.lastIndexOf("."));
@@ -229,9 +229,9 @@ export async function buildCosense(
     });
   }
 
-  /** entry URL -> esbuild が entry として出した出力ファイル abs */
+  /** entry URL -> abs of the output file esbuild emitted as the entry */
   const entryPrimary = new Map<string, string>();
-  /** entry URL -> JS entry の cssBundle の abs 一覧 */
+  /** entry URL -> abs list of cssBundle for JS entries */
   const cssBundles = new Map<string, string[]>();
 
   for (const [abs, info] of resolved) {
@@ -248,7 +248,7 @@ export async function buildCosense(
     }
   }
 
-  // 各出力の所有ページ（entry ページから import 関係をたどって伝播）
+  // Owning page of each output (propagate from entry pages following imports)
   const ownerOf = new Map<string, string>();
   for (const e of entries) {
     const abs = entryPrimary.get(e.url);
@@ -280,7 +280,7 @@ export async function buildCosense(
     if (!ownerOf.has(abs)) ownerOf.set(abs, firstPageKey);
   }
 
-  // ページごとの変更計画
+  // Per-page change plans
   const plans = new Map<string, PagePlan>(
     [...pages.values()].map((p) => [
       p.key,
@@ -306,7 +306,7 @@ export async function buildCosense(
     return title;
   };
 
-  // 1) entry 出力 -> ブロック本文の置換
+  // 1) Entry outputs -> replace block bodies
   for (const e of entries) {
     const abs = entryPrimary.get(e.url);
     if (!abs) continue;
@@ -316,12 +316,12 @@ export async function buildCosense(
     plan.blockOutputs.set(e.block, text);
   }
 
-  // 2) map でない extra 出力（cssBundle / chunk / asset）-> 新規ブロック
+  // 2) Non-map extra outputs (cssBundle / chunk / asset) -> new blocks
   const extraRefs = new Map<string, { pageKey: string; ref: NewBlock }>();
   for (const [abs, info] of resolved) {
     if (info.isMap) continue;
     if (entryPrimary.get(stripNamespace(info.meta.entryPoint) ?? "") === abs) {
-      continue; // entry の主出力
+      continue; // primary output of an entry
     }
     const pageKey = ownerOf.get(abs) ?? firstPageKey;
     const plan = plans.get(pageKey);
@@ -332,7 +332,7 @@ export async function buildCosense(
     extraRefs.set(abs, { pageKey, ref });
   }
 
-  // 3) source map 出力 -> 新規ブロック、対応する出力に sourceMappingURL をリンク
+  // 3) Source map outputs -> new blocks, and link sourceMappingURL from the corresponding output
   for (const [abs, info] of resolved) {
     if (!info.isMap) continue;
     const target = abs.slice(0, -4);
@@ -343,7 +343,7 @@ export async function buildCosense(
     const page = pages.get(pageKey!);
     if (!plan || !page) continue;
     const title = uniqueTitle(plan, basename(abs));
-    // esbuild が付ける namespace 接頭辞 (`cosense:` / `cosense-http:`) を sources から落とす
+    // Strip esbuild's namespace prefix (`cosense:` / `cosense-http:`) from sources
     let mapCode = info.text ?? "";
     try {
       const mapJson = JSON.parse(mapCode);
@@ -354,10 +354,10 @@ export async function buildCosense(
       }
       mapCode = JSON.stringify(mapJson, null, 2) + "\n";
     } catch {
-      // JSON でなければそのまま
+      // Leave as-is if it is not JSON
     }
     plan.newBlocks.push({ title, code: mapCode });
-    // sourceMappingURL を Cosense のコードブロック URL に差し替える
+    // Rewrite sourceMappingURL to the Cosense code block URL
     const url = codeBlockUrl(page.project, page.page, title);
     const text = targetInfo.text;
     if (typeof text === "string" && /sourceMappingURL=/.test(text)) {
@@ -369,9 +369,9 @@ export async function buildCosense(
     }
   }
 
-  // 3.5) 出力間の相対 import/url をコードブロック URL 基準の相対パスに直す
-  //      esbuild は outdir 基準の相対パス (`../chunk.js` など) を書くので、
-  //      実際のコードブロック URL から解決できる相対パスに置き換える
+  // 3.5) Rewrite relative imports/urls between outputs to paths relative to code block URLs
+  //      esbuild writes paths relative to outdir (e.g. `../chunk.js`), so replace them with
+  //      paths resolvable from the actual code block URL
   const outputRefs = new Map<string, { url: string }>();
   for (const e of entries) {
     const abs = entryPrimary.get(e.url);
@@ -410,7 +410,7 @@ export async function buildCosense(
     if (updated !== text) resolved.set(abs, { ...info, text: updated });
   }
 
-  // 4) 出力テキスト（差し替え後）をブロックへ再セット
+  // 4) Re-set output texts (after rewrites) on their blocks
   for (const e of entries) {
     const abs = entryPrimary.get(e.url);
     if (!abs) continue;
@@ -423,7 +423,7 @@ export async function buildCosense(
     if (text !== undefined) ref.code = text;
   }
 
-  // 5) ページテキストへ適用
+  // 5) Apply to page text
   const outPages: BuiltPage[] = [...pages.values()].map((p) => {
     const plan = plans.get(p.key)!;
     const text = applyBuildResult(p.parsed, {

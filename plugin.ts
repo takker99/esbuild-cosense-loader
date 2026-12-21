@@ -23,9 +23,9 @@ export const LOADER_BY_EXT: Record<string, Loader> = {
   ".json": "json",
 };
 
-/** code ブロック（ファイル）としてビルド対象にできるタイトルか */
+/** Whether this title can be built as a code block (file) */
 export function isBuildableTitle(title: string): boolean {
-  if (!title) return false; // 無名ブロック
+  if (!title) return false; // untitled block
   const ext = extname(title);
   if (!ext) return false;
   return ext in LOADER_BY_EXT && ext !== ".json";
@@ -54,8 +54,8 @@ export interface ImportMap {
 }
 
 /**
- * import map の `imports` だけで specifier を解決する（exact match / 末尾が `/` の prefix match）。
- * 該当がなければ null。
+ * Resolve a specifier using only the `imports` of an import map (exact match / prefix match for keys ending with `/`).
+ * Returns null when there is no match.
  */
 export function resolveImportMapSpecifier(
   spec: string,
@@ -115,7 +115,7 @@ export function createSession(options: SessionOptions = {}): Session {
   const pageCache = new Map<string, Promise<LoadedPage>>();
 
   const fetchResponse = async (url: string): Promise<Response> => {
-    // 5xx / 429 とネットワークエラーはリトライする。4xx はそのまま返して呼び出し側でエラーにする
+    // Retry 5xx / 429 and network errors. Return 4xx as-is so the caller reports the error
     const res = await retry(
       async () => {
         const r = await fetchImpl(url, { headers });
@@ -136,7 +136,7 @@ export function createSession(options: SessionOptions = {}): Session {
   const fetchText = async (url: string): Promise<string> =>
     await (await fetchResponse(url)).text();
 
-  /** content-type から loader と本文（必要ならバイト列）を決めて取得する */
+  /** Determine the loader and contents (bytes when needed) from the content-type */
   const fetchResource = async (url: string): Promise<Resource> => {
     const res = await fetchResponse(url);
     const ct = (res.headers?.get?.("content-type") ?? "").toLowerCase();
@@ -153,7 +153,7 @@ export function createSession(options: SessionOptions = {}): Session {
       const buf = await res.arrayBuffer();
       return { contents: new Uint8Array(buf), loader: "dataurl" };
     }
-    // content-type で決まらなければ拡張子で
+    // Fall back to the extension when the content-type is not conclusive
     let pathname = "";
     try {
       pathname = new URL(url).pathname;
@@ -173,7 +173,7 @@ export function createSession(options: SessionOptions = {}): Session {
       return { project, page, text, parsed: parsePageText(text) };
     })();
     pageCache.set(key, p);
-    // 失敗したページをキャッシュし続けない
+    // Do not keep caching failed pages
     p.catch(() => pageCache.delete(key));
     return p;
   };
@@ -211,7 +211,7 @@ function isRelativeSpecifier(spec: string): boolean {
     spec.startsWith("../");
 }
 
-/** esm.sh の URL に target=es2022 を補う（Deno の UA だと denonext 版が返るのを防ぐ） */
+/** Add target=es2022 to esm.sh URLs (prevents the denonext build returned for the Deno UA) */
 export function normalizeEsmShUrl(url: string): string {
   try {
     const u = new URL(url);
@@ -242,7 +242,7 @@ function safeVariants(s: string): string[] {
   return [...out];
 }
 
-/** esbuild の external パターン（`*` ワイルドカード）を eval する判定関数 */
+/** Create a predicate that evaluates esbuild external patterns (`*` wildcards) */
 export function externalMatcher(
   patterns: readonly string[] = [],
 ): (specifier: string, resolved?: string) => boolean {
@@ -268,14 +268,14 @@ export interface CosenseLoaderOptions extends SessionOptions {
 }
 
 /**
- * Cosense の code ブロックを仮想ファイルとして読む esbuild plugin。
+ * esbuild plugin that loads Cosense code blocks as virtual files.
  *
- * - entrypoint / import specifier に `https://scrapbox.io/api/code/<project>/<page>/<block>` を渡せる
- * - cosense ブロック内の相対 import (`./b.ts`, `../OtherPage/b.ts`, `/api/code/...`) は
- *   同じ形式の URL に解決する
- * - `jsr:` / `npm:` は esm.sh に橋渡しする
- * - その他の http(s) URL もリモートモジュールとして読み込む
- * - `esbuild` の external パターンは、生の specifier と解決後 URL の両方に一致するかで判定する
+ * - Entry points / import specifiers can be `https://scrapbox.io/api/code/<project>/<page>/<block>`
+ * - Relative imports inside Cosense blocks (`./b.ts`, `../OtherPage/b.ts`, `/api/code/...`)
+ *   resolve to URLs in the same format
+ * - `jsr:` / `npm:` specifiers are bridged to esm.sh
+ * - Other http(s) URLs are also loaded as remote modules
+ * - `esbuild` external patterns match both the raw specifier and the resolved URL
  */
 export function cosenseLoader(options: CosenseLoaderOptions = {}): Plugin {
   const session = options.session ?? createSession(options);
@@ -320,9 +320,9 @@ export function cosenseLoader(options: CosenseLoaderOptions = {}): Plugin {
       ): OnResolveResult | undefined => {
         const spec = applyImportMap(rawSpec);
 
-        // 相対 import・ルート相対 import は URL 解決する
-        // — cosense importer: `/api/code/...` は code URL へ
-        // — remote importer: 任意の相対パスをリモート URL へ
+        // Resolve relative and root-relative imports as URLs
+        // — Cosense importer: `/api/code/...` becomes a code URL
+        // — Remote importer: any relative path becomes a remote URL
         if (
           (isRelativeSpecifier(spec) ||
             (spec.startsWith("/") && importer?.startsWith("https://"))) &&
@@ -330,7 +330,7 @@ export function cosenseLoader(options: CosenseLoaderOptions = {}): Plugin {
         ) {
           try {
             const resolved = new URL(spec, importer).href;
-            // URL 形式の import map キーは解決後の URL にも適用する
+            // Apply URL-form import map keys to the resolved URL as well
             const remapped = applyImportMap(resolved);
             if (remapped !== resolved && depth < 2) {
               return resolveSpec(remapped, importer, isEntry, depth + 1);
@@ -352,7 +352,7 @@ export function cosenseLoader(options: CosenseLoaderOptions = {}): Plugin {
           return { path: spec, external: true };
         }
 
-        // entry point または絶対 cosense code URL
+        // Entry point or absolute Cosense code URL
         const absCode = parseCodeUrl(spec);
         if (absCode) {
           const url = canonicalCode(absCode);
@@ -362,7 +362,7 @@ export function cosenseLoader(options: CosenseLoaderOptions = {}): Plugin {
           return { path: url, namespace: ns };
         }
 
-        // Deno 形式のパッケージ指定は esm.sh に橋渡しする
+        // Bridge Deno-style package specifiers to esm.sh
         if (spec.startsWith("jsr:") || spec.startsWith("npm:")) {
           const baseUrl = spec.startsWith("jsr:")
             ? `https://esm.sh/jsr/${spec.slice("jsr:".length)}`
@@ -374,9 +374,9 @@ export function cosenseLoader(options: CosenseLoaderOptions = {}): Plugin {
           return { path: url, namespace: remoteNs };
         }
 
-        // その他の http(s) URL はリモートモジュールとして読む
+        // Load other http(s) URLs as remote modules
         if (/^https?:\/\//.test(spec)) {
-          if (parsePageTextUrl(spec)) return undefined; // page text URL は module ではない
+          if (parsePageTextUrl(spec)) return undefined; // page text URL is not a module
           const url = normalizeEsmShUrl(spec);
           if (!isEntry && isExternal(spec, url)) {
             return { path: url, external: true };
