@@ -21,6 +21,49 @@ replaces its code blocks with built output.
   returns text; writing to Cosense or converting to json data is left to the
   caller)
 
+## Example
+
+Input page text (a page written in Cosense notation):
+
+```text
+Greeting example
+
+This page shows a tiny script and its module.
+
+code:main.ts
+ import { greet } from "./greet.ts";
+ console.log(greet("Cosense"));
+
+code:greet.ts
+ export function greet(name: string): string {
+   return `Hello, ${name}!`;
+ }
+```
+
+Build it:
+
+```ts ignore
+const { pages } = await buildCosense({
+  entryPoints: ["https://scrapbox.io/api/pages/example/greeting/text"],
+  esbuildOptions: { minify: true },
+});
+console.log(pages[0].text);
+```
+
+Output page text:
+
+```text
+Greeting example
+
+This page shows a tiny script and its module.
+
+code:main.ts
+ function e(o){return`Hello, ${o}!`}console.log(e("Cosense"));
+
+code:greet.ts
+ function t(r){return`Hello, ${r}!`}export{t as greet};
+```
+
 ## Specification
 
 - Every code block with a supported extension (`.ts`, `.mts`, `.cts`, `.tsx`,
