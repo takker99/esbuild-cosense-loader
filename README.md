@@ -28,7 +28,7 @@ Input page text (a page written in Cosense notation):
 ```text
 Greeting example
 
-This page shows a tiny script and its module.
+This page mixes TypeScript, TSX, and CSS.
 
 code:main.ts
  import { greet } from "./greet.ts";
@@ -38,6 +38,19 @@ code:greet.ts
  export function greet(name: string): string {
    return `Hello, ${name}!`;
  }
+
+code:style.css
+ .greeting {
+   color: rebeccapurple;
+   font-weight: bold;
+ }
+
+code:card.tsx
+ const h = (tag: string, props: Record<string, string>, ...children: string[]) =>
+   `<${tag} class="${props.className}">${children.join("")}</${tag}>`;
+ export const Card = ({ name }: { name: string }) => (
+   <div className="greeting">Hello, {name}!</div>
+ );
 ```
 
 Build it:
@@ -45,7 +58,7 @@ Build it:
 ```ts ignore
 const { pages } = await buildCosense({
   entryPoints: ["https://scrapbox.io/api/pages/example/greeting/text"],
-  esbuildOptions: { minify: true },
+  esbuildOptions: { minify: true, jsxFactory: "h" },
 });
 console.log(pages[0].text);
 ```
@@ -55,13 +68,19 @@ Output page text:
 ```text
 Greeting example
 
-This page shows a tiny script and its module.
+This page mixes TypeScript, TSX, and CSS.
 
 code:main.ts
  function e(o){return`Hello, ${o}!`}console.log(e("Cosense"));
 
 code:greet.ts
  function t(r){return`Hello, ${r}!`}export{t as greet};
+
+code:style.css
+ .greeting{color:#639;font-weight:700}
+
+code:card.tsx
+ var r=(s,n,...i)=>`<${s} class="${n.className}">${i.join("")}</${s}>`,e=({name:s})=>r("div",{className:"greeting"},"Hello, ",s,"!");export{e as Card};
 ```
 
 ## Specification
