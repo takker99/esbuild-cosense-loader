@@ -1,0 +1,47 @@
+{
+  "exclude": [
+    "coverage/",
+    "docs/",
+    "npm/",
+    ".deno/"
+  ],
+  "exports": {
+    ".": "./mod.ts"
+  },
+  "imports": {
+    "@deno/dnt": "jsr:@deno/dnt@^0.42.3",
+    "@std/assert": "jsr:@std/assert@^1.0.19",
+    "@std/async": "jsr:@std/async@^1.5.1",
+    "esbuild": "npm:esbuild@^0.28.2"
+  },
+  "license": "MIT",
+  "name": "@takker/esbuild-cosense-loader",
+  "tasks": {
+    "check": {
+      "command": "deno fmt --check && deno lint && deno publish --dry-run",
+      "dependencies": [
+        "type-check",
+        "test"
+      ]
+    },
+    "coverage": "deno test --allow-read=./ --allow-env --allow-run --doc --parallel --shuffle --coverage --no-check && deno coverage --html",
+    "doc": "deno doc --html mod.ts",
+    "fix": {
+      "command": "deno fmt && deno lint --fix && deno publish --dry-run --allow-dirty",
+      "dependencies": [
+        "type-check",
+        "test"
+      ]
+    },
+    "npm:build": "deno run -A scripts/build_npm.ts",
+    "npm:check": {
+      "command": "cd npm && npm publish --provenance --access=public --dry-run",
+      "dependencies": [
+        "npm:build"
+      ]
+    },
+    "test": "deno test --allow-read=./ --allow-env --allow-run --doc --parallel --shuffle",
+    "type-check": "deno check --remote *.ts test/*.ts scripts/*.ts"
+  },
+  "version": "0.0.0"
+}
